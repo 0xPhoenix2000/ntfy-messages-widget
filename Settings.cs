@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace NtfyWidget;
 
@@ -19,6 +20,7 @@ class Settings
 
     public const int MinCount = 1, MaxCount = 20;
 
+    [JsonIgnore]
     public bool IsConfigured => ServerUrl.Trim().Length > 0 && TopicList().Count > 0 &&
         (Auth == AuthMode.None || ProtectedSecret.Length > 0);
 
@@ -26,6 +28,7 @@ class Settings
         .Split(new[] { ',', ';', ' ', '\n', '\r', '\t' }, StringSplitOptions.RemoveEmptyEntries)
         .Distinct(StringComparer.Ordinal).ToList();
 
+    [JsonIgnore] // only ProtectedSecret (encrypted) is ever written to disk
     public string Secret
     {
         get
@@ -50,7 +53,15 @@ class Settings
 
     public static Settings Load()
     {
-        try { return JsonSerializer.Deserialize<Settings>(File.ReadAllText(FilePath)) ?? new Settings(); }
+        try
+        {
+            var raw = File.ReadAllText(FilePath);
+            var s = JsonSerializer.Deserialize<Settings>(raw) ?? new Settings();
+            // Older versions also wrote the secret in clear text: rewrite the file without it.
+            if (raw.Contains("\"Secret\"") || raw.Contains("\"IsConfigured\""))
+                try { s.Save(); } catch { }
+            return s;
+        }
         catch { return new Settings(); }
     }
 

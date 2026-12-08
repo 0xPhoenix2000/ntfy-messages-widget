@@ -6,7 +6,9 @@ using System.Text.RegularExpressions;
 
 namespace NtfyWidget;
 
-record NtfyMessage(string Id, DateTimeOffset Time, string Topic, string Title, string Text, int Priority, List<string> Tags);
+// Link = page opened when the message is clicked; MediaUrl/MediaKind = attachment to preview ("image", "video" or "").
+record NtfyMessage(string Id, DateTimeOffset Time, string Topic, string Title, string Text, int Priority, List<string> Tags,
+    string Link = "", string MediaUrl = "", string MediaKind = "");
 record NtfySnapshot(string Server, List<NtfyMessage> Messages, DateTimeOffset UpdatedAt);
 
 // Reads the cached messages of one or more ntfy topics with the JSON polling API:
@@ -92,6 +94,21 @@ static partial class NtfyClient
                 var tags = m.TryGetProperty("tags", out var tg) && tg.ValueKind == JsonValueKind.Array
                     ? tg.EnumerateArray().Select(x => x.GetString() ?? "").Where(x => x.Length > 0).ToList()
                     : new List<string>();
+                // Where a click goes: the message's click URL, else its first "view" action,
+                // else its attachment, else the topic in ntfy's web app. Only http(s) is accepted.
+                var link = WebUrl(Str(m, "click"));
+                if (link == "" && m.TryGetProperty("actions", out var acts) && acts.ValueKind == JsonValueKind.Array)
+                    link = acts.EnumerateArray().Where(a => Str(a, "action") == "view")
+                        .Select(a => WebUrl(Str(a, "url"))).FirstOrDefault(u => u != "") ?? "";
+                string mediaUrl = "", mediaKind = "";
+                if (m.TryGetProperty("attachment", out var at))
+                {
+                    mediaUrl = WebUrl(Str(at, "url"));
+                    mediaKind = MediaKindOf(Str(at, "type"), Str(at, "name"), mediaUrl);
+                    if (mediaKind == "") mediaUrl = "";
+                    if (link == "") link = WebUrl(Str(at, "url"));
+                }
+                if (link == "") link = $"{baseUrl}/{Str(m, "topic")}";
                 messages.Add(new NtfyMessage(
                     Str(m, "id"),
                     DateTimeOffset.FromUnixTimeSeconds(m.TryGetProperty("time", out var t) && t.TryGetInt64(out var ts) ? ts : 0),
@@ -99,13 +116,33 @@ static partial class NtfyClient
                     Str(m, "title"),
                     text,
                     m.TryGetProperty("priority", out var p) && p.TryGetInt32(out var pr) ? pr : 3,
-                    tags));
+                    tags, link, mediaUrl, mediaKind));
             }
         }
 
         var latest = messages.OrderByDescending(m => m.Time)
             .Take(Math.Clamp(s.MessageCount, Settings.MinCount, Settings.MaxCount)).ToList();
         return new NtfySnapshot(new Uri(baseUrl).Host, latest, DateTimeOffset.Now);
+    }
+
+    static string WebUrl(string u) =>
+        Uri.TryCreate(u.Trim(), UriKind.Absolute, out var uri) && (uri.Scheme == "https" || uri.Scheme == "http")
+            ? uri.AbsoluteUri : "";
+
+    static readonly string[] ImageExt = { ".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp", ".avif", ".heic" };
+    static readonly string[] VideoExt = { ".mp4", ".m4v", ".mov", ".webm", ".mkv", ".avi", ".ogv" };
+
+    static string MediaKindOf(string type, string name, string url)
+    {
+        if (type.StartsWith("image/", StringComparison.OrdinalIgnoreCase)) return "image";
+        if (type.StartsWith("video/", StringComparison.OrdinalIgnoreCase)) return "video";
+        foreach (var n in new[] { name, url })
+        {
+            var ext = Path.GetExtension(n.Split('?')[0]).ToLowerInvariant();
+            if (ImageExt.Contains(ext)) return "image";
+            if (VideoExt.Contains(ext)) return "video";
+        }
+        return "";
     }
 
     static string Str(JsonElement e, string name) =>

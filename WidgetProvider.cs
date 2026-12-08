@@ -72,7 +72,13 @@ public sealed class WidgetProvider : IWidgetProvider
             Log.Write("fetch ERROR " + ex.Message);
         }
         finally { Interlocked.Exchange(ref refreshing, 0); }
+        PushAll();
+        Media.Prune();
+    }
 
+    // Redraws every pinned widget from what is already fetched (also called when a preview is ready).
+    static void PushAll()
+    {
         try
         {
             foreach (var w in WidgetManager.GetDefault().GetWidgetInfos())
@@ -80,6 +86,8 @@ public sealed class WidgetProvider : IWidgetProvider
         }
         catch (Exception ex) { Log.Write("GetWidgetInfos failed: " + ex.Message); }
     }
+
+    const int MaxPreviews = 6;   // pictures per card, to keep the card light
 
     static void Push(string id, WidgetSize size)
     {
@@ -101,8 +109,13 @@ public sealed class WidgetProvider : IWidgetProvider
         int max = Math.Min(settings.MessageCount, size switch { WidgetSize.Small => 2, WidgetSize.Medium => 4, _ => Settings.MaxCount });
         var all = s?.Messages ?? new List<NtfyMessage>();
 
+        int previews = 0;
         var rows = all.Take(max).Select(m => new
         {
+            link = m.Link,
+            image = size != WidgetSize.Small && m.MediaUrl != "" && previews < MaxPreviews
+                && Media.Preview(m.MediaUrl, m.MediaKind, settings, PushAll) is { } img && ++previews > 0 ? img : "",
+            media = m.MediaKind == "video" ? "▶ Video – click to play" : "",
             topic = m.Topic,
             title = m.Title,
             text = m.Text,
@@ -167,6 +180,7 @@ static class Templates
           "$data": "${messages}",
           "separator": true,
           "spacing": "Small",
+          "selectAction": { "type": "Action.OpenUrl", "url": "${link}", "tooltip": "${link}" },
           "items": [
             {
               "type": "ColumnSet",
@@ -176,7 +190,9 @@ static class Templates
               ]
             },
             { "type": "TextBlock", "text": "${title}", "weight": "Bolder", "color": "${color}", "wrap": true, "maxLines": 1, "spacing": "None", "$when": "${title != ''}" },
-            { "type": "TextBlock", "text": "${text}", "color": "${color}", "isSubtle": "${subtle}", "wrap": true, "maxLines": 3, "spacing": "None" }
+            { "type": "TextBlock", "text": "${text}", "color": "${color}", "isSubtle": "${subtle}", "wrap": true, "maxLines": 3, "spacing": "None" },
+            { "type": "Image", "url": "${image}", "altText": "${title}", "horizontalAlignment": "Left", "spacing": "Small", "$when": "${image != ''}" },
+            { "type": "TextBlock", "text": "${media}", "isSubtle": true, "size": "Small", "spacing": "None", "$when": "${media != ''}" }
           ]
         },
         { "type": "TextBlock", "text": "${more}", "isSubtle": true, "size": "Small", "$when": "${more != ''}" },

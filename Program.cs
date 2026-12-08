@@ -57,6 +57,17 @@ static class Program
             return;
         }
 
+        if (args.Length >= 4 && args[0] == "--preview")
+        {
+            // For testing previews without the Widgets board: --preview <out.jpg> <url> <image|video>
+            using var done = new ManualResetEventSlim();
+            var uri = Media.Preview(args[2], args[3], Settings.Load(), () => done.Set());
+            if (uri == null) { done.Wait(TimeSpan.FromSeconds(120)); uri = Media.Preview(args[2], args[3], Settings.Load(), () => { }); }
+            if (uri != null) File.WriteAllBytes(args[1], Convert.FromBase64String(uri[(uri.IndexOf(',') + 1)..]));
+            else File.WriteAllText(args[1] + ".err", "no preview (see widget.log)");
+            return;
+        }
+
         // Windows Forms needs a single-threaded apartment.
         var ui = new Thread(() =>
         {
