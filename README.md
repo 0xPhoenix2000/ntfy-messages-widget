@@ -1,4 +1,4 @@
-﻿# Ntfy Messages â€“ Windows 11 widget for ntfy
+# Ntfy Messages – Windows 11 widget for ntfy
 
 A widget for the Windows 11 **Widgets board** (Win+W) showing the latest messages of one or more
 [ntfy](https://ntfy.sh) topics, newest first: the topic, the title and the message itself.
@@ -22,7 +22,7 @@ cache duration (12 hours by default).
 
 - **None:** public topics.
 - **User name and password:** HTTP Basic authentication.
-- **Access token** (`tk_â€¦`, created in the ntfy web app under Account â†’ Access tokens): Bearer authentication.
+- **Access token** (`tk_…`, created in the ntfy web app under Account → Access tokens): Bearer authentication.
 
 The password or token is stored encrypted with Windows DPAPI, readable only by your Windows account.
 
@@ -31,7 +31,7 @@ The password or token is stored encrypted with Windows DPAPI, readable only by y
 - Windows 11 on **ARM64** (change `win-arm64` / `arm64` in the project, manifest and script for x64)
 - [.NET SDK 10](https://dotnet.microsoft.com/download)
 - Windows App Runtime 1.8 (usually already installed)
-- **Developer Mode** on: Settings â†’ System â†’ For developers
+- **Developer Mode** on: Settings → System → For developers
 
 ## Install
 
@@ -47,7 +47,7 @@ Run it from a normal PowerShell window. Re-run it after a code change: the widge
 1. Open **Ntfy Messages** from the Start menu (or press **Settings** on the widget).
 2. Enter the server address, the topics (comma-separated), the number of messages and the login.
 3. Click **Test**, then **Save**.
-4. Press **Win+W** â†’ **+** â†’ **Ntfy Messages** â†’ **Pin**.
+4. Press **Win+W** → **+** → **Ntfy Messages** → **Pin**.
 
 ## Files
 
